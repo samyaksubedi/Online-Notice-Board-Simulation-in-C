@@ -1,0 +1,11 @@
+# Generated Windows binaries and temporary test builds
+*.exe
+
+# Runtime data files may contain local credentials and are recreated by the app
+data/*.csv
+data/*.tmp
+data/*.bak
+
+# Python cache files
+__pycache__/
+*.pyc
