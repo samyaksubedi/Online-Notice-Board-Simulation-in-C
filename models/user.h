@@ -11,6 +11,7 @@ typedef struct
     char email[EMAIL_LEN];
     char password[PASSWORD_LEN];
     char role[ROLE_LEN];
+    int first_login;
 } User;
 
 #endif

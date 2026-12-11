@@ -15,7 +15,7 @@ static int ensure_file(const char *path, const char *header) {
 
 int initialize_storage(void) {
     if (_mkdir("data") != 0 && errno != EEXIST) { perror("data"); return 0; }
-    return ensure_file(USERS_FILE, "id,email,password,role\n") &&
+    return ensure_file(USERS_FILE, "id,email,password,role,first_login\n") &&
            ensure_file(NOTICES_FILE, "id,title,description,created_at,updated_at\n");
 }
 

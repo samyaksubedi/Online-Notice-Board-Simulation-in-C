@@ -40,6 +40,16 @@ int main(void)
         if (login(&user))
         {
             printf("Welcome, %s.\n", user.email);
+            if (user.first_login)
+            {
+                puts("This is your first login. You must change your password before continuing.");
+                change_own_password(&user);
+                if (user.first_login)
+                {
+                    puts("Password was not changed. Logging out.");
+                    continue;
+                }
+            }
             if (!strcmp(user.role, "admin"))
                 run_admin_dashboard(&user);
             else if (!strcmp(user.role, "student"))

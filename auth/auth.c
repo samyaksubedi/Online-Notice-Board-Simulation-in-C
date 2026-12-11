@@ -61,7 +61,7 @@ int login(User *user)
     *user = users[index];
     return 1;
 }
-void change_own_password(const User *user)
+void change_own_password(User *user)
 {
     char old[PASSWORD_LEN], newp[PASSWORD_LEN], confirm[PASSWORD_LEN];
     if (!read_required_line("Current password: ", old, sizeof(old)))
@@ -83,8 +83,17 @@ void change_own_password(const User *user)
         puts("New password must contain at least 6 characters.");
         return;
     }
+    if (!strcmp(newp, user->password))
+    {
+        puts("New password must be different from the current password.");
+        return;
+    }
     if (update_user_password(user->id, newp))
+    {
+        strcpy(user->password, newp);
+        user->first_login = 0;
         puts("Password changed successfully.");
+    }
     else
         puts("Could not update password.");
 }
