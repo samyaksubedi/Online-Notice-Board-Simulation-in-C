@@ -1,0 +1,16 @@
+# Formatting rules for the C code. Apply them with:
+#   clang-format -i *.c */*.c */*.h
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+BreakBeforeBraces: Attach
+IndentCaseLabels: true
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AlignConsecutiveMacros: Consecutive
+AlignTrailingComments: true
+ReflowComments: false
+# Keep #include order as written: windows.h must come right after WIN32_LEAN_AND_MEAN.
+SortIncludes: Never

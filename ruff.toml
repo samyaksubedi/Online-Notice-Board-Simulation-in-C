@@ -1,0 +1,4 @@
+# Settings for "ruff", the Python linter/formatter. Use:
+#   ruff check seed_data.py     (find problems)
+#   ruff format seed_data.py    (tidy the layout)
+line-length = 120
