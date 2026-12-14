@@ -73,12 +73,16 @@ static HWND g_login_email, g_login_password;                        /* login scr
 static HWND g_notice_list, g_title, g_desc;                         /* notice list + admin's title/description boxes */
 static HWND g_student_email, g_student_password, g_student_confirm; /* admin's "create student" boxes */
 static HWND g_student_list, g_detail;                               /* student list (admin), notice details (student) */
+static HWND g_detail_title;                                         /* bold notice title above the details (student) */
+static HWND g_notice_dates;                                         /* created/updated dates of the selected notice (admin) */
 static HWND g_setup_email, g_setup_password, g_setup_confirm;       /* first-admin setup screen */
 static HWND g_old_pwd, g_new_pwd, g_confirm_pwd;                    /* change-password screen */
 static User g_current;                                              /* the user who is logged in right now */
 static int g_logged_in = 0;                                         /* 1 while someone is logged in */
 static int g_forced_change = 0; /* 1 when the password change is forced by the first-login rule */
-static HFONT g_font;            /* the font used by every control */
+static HFONT g_font;            /* the normal font used by every control */
+static HFONT g_font_bold;       /* bold font for section headings */
+static HFONT g_font_title;      /* bigger bold font for page titles and the notice title */
 
 /*
  * Called by EnumChildWindows() once for EACH control in the main window.
@@ -120,6 +124,28 @@ static void label(const char *text, int x, int y, int w) {
     control("STATIC", text, SS_LEFT, x, y, w, 20, 0);
 }
 
+/* Big bold page title, e.g. "Administrator Dashboard". */
+static void page_title(const char *text, int x, int y, int w) {
+    HWND h = control("STATIC", text, SS_LEFT, x, y, w, 28, 0);
+    SendMessageA(h, WM_SETFONT, (WPARAM)g_font_title, TRUE); /* swap to the title font */
+}
+
+/*
+ * A "group box": a frame with a bold heading that visually groups the controls
+ * inside it, so each part of a dashboard is clearly separated from the others.
+ * (In Win32 a group box is a kind of BUTTON that cannot be clicked.)
+ * Draw it BEFORE the controls that go inside it.
+ */
+static void group(const char *text, int x, int y, int w, int h) {
+    HWND g = control("BUTTON", text, BS_GROUPBOX, x, y, w, h, 0);
+    SendMessageA(g, WM_SETFONT, (WPARAM)g_font_bold, TRUE);
+}
+
+/* A thin sunken horizontal line, used under the top bar of each dashboard. */
+static void separator(int x, int y, int w) {
+    control("STATIC", "", SS_ETCHEDHORZ, x, y, w, 2, 0);
+}
+
 /* Removes every control from the window, so a new screen can be drawn. */
 static void clear_ui(void) {
     /* Calls destroy_child() for each control. */
@@ -127,7 +153,7 @@ static void clear_ui(void) {
     /* The old controls no longer exist, so forget their handles.
        "a = b = c = NULL;" sets all of them to NULL in one statement (chained assignment). */
     g_notice_list = g_title = g_desc = g_student_email = g_student_password = g_student_confirm = g_student_list =
-        g_detail = g_old_pwd = g_new_pwd = g_confirm_pwd = NULL;
+        g_detail = g_detail_title = g_notice_dates = g_old_pwd = g_new_pwd = g_confirm_pwd = NULL;
 }
 
 /* Copies the text typed in control h into out (at most size-1 characters). */
@@ -181,13 +207,17 @@ static void populate_notices(void) {
     /* Controls are driven by sending them messages:
        LB_RESETCONTENT = "list box: remove all rows". */
     SendMessageA(g_notice_list, LB_RESETCONTENT, 0, 0);
+    /* No row is selected after refilling the list, so clear the admin's date line. */
+    if (g_notice_dates)
+        SetWindowTextA(g_notice_dates, "Select a notice to see when it was created and updated.");
     if (!load_notices(notices, MAX_NOTICES, &count))
         return;
 
     for (i = 0; i < count; i++) {
         /* snprintf works like printf but writes into a char array instead of the screen,
            and never writes more than sizeof(item) characters. */
-        snprintf(item, sizeof(item), "#%d  |  %s  |  %s", notices[i].id, notices[i].title, notices[i].updated_at);
+        /* "%.10s" prints only the first 10 characters of the date: "YYYY-MM-DD" without the time. */
+        snprintf(item, sizeof(item), "#%d  |  %s  |  %.10s", notices[i].id, notices[i].title, notices[i].updated_at);
         /* LB_ADDSTRING adds a row. (LPARAM) casts our text pointer to the type Windows expects. */
         SendMessageA(g_notice_list, LB_ADDSTRING, 0, (LPARAM)item);
         /* LB_SETITEMDATA hides the notice id "behind" row i, so later we can tell
@@ -234,25 +264,31 @@ static void select_notice(void) {
     if (idx < 0)
         return;
 
-    /* Admin screen: put the text in the editable boxes so it can be changed. */
+    /* Admin screen: put the text in the editable boxes so it can be changed,
+       and show when the notice was created and last updated. */
     if (g_title)
         SetWindowTextA(g_title, notices[idx].title);
     if (g_desc)
         SetWindowTextA(g_desc, notices[idx].description);
+    if (g_notice_dates) {
+        snprintf(detail, sizeof(detail), "Notice #%d     Created: %s     Updated: %s", notices[idx].id,
+                 notices[idx].created_at, notices[idx].updated_at);
+        SetWindowTextA(g_notice_dates, detail);
+    }
 
-    /* Student screen: show a nicely formatted, read-only view.
+    /* Student screen: the title goes in its own label with the bold title font
+       (a text box can only use one font), and the rest goes in the details box.
        Windows text boxes need "\r\n" (carriage return + new line) to start a new line. */
+    if (g_detail_title)
+        SetWindowTextA(g_detail_title, notices[idx].title);
     if (g_detail) {
         snprintf(detail, sizeof(detail),
-                 "%s\r\n"
-                 "==============================\r\n\r\n"
                  "%s\r\n\r\n"
                  "------------------------------\r\n"
                  "Notice ID     : #%d\r\n"
                  "Posted on     : %s\r\n"
                  "Last updated  : %s",
-                 notices[idx].title, notices[idx].description, notices[idx].id, notices[idx].created_at,
-                 notices[idx].updated_at);
+                 notices[idx].description, notices[idx].id, notices[idx].created_at, notices[idx].updated_at);
         SetWindowTextA(g_detail, detail);
     }
 }
@@ -295,80 +331,93 @@ static void draw_setup_admin(void) {
     control("BUTTON", "Create Administrator", BS_PUSHBUTTON, 310, 365, 170, 34, ID_CREATE_ADMIN);
 }
 
-/* Screen: admin dashboard (notices on top, student accounts below). */
+/* Screen: admin dashboard. Three framed sections: notices, create student, registered students. */
 static void draw_admin(void) {
+    char signed_in[200];
     clear_ui();
 
-    /* Top bar */
-    label("Administrator Dashboard", 24, 18, 300);
-    control("BUTTON", "Change Password", BS_PUSHBUTTON, 540, 15, 130, 28, ID_CHANGE_PWD_BTN);
-    control("BUTTON", "Logout", BS_PUSHBUTTON, 680, 15, 90, 28, ID_LOGOUT);
+    /* Top bar: page title, who is signed in, buttons, and a line underneath. */
+    page_title("Administrator Dashboard", 24, 12, 320);
+    snprintf(signed_in, sizeof(signed_in), "Signed in as %s", g_current.email);
+    label(signed_in, 24, 40, 400);
+    control("BUTTON", "Change Password", BS_PUSHBUTTON, 540, 18, 130, 28, ID_CHANGE_PWD_BTN);
+    control("BUTTON", "Logout", BS_PUSHBUTTON, 680, 18, 90, 28, ID_LOGOUT);
+    separator(16, 66, 772);
 
-    /* Notice list on the left.
+    /* Section 1: notices. List on the left, editor on the right.
        LBS_NOTIFY makes the list tell us when a row is clicked; WS_VSCROLL adds a scroll bar. */
-    label("Notices", 24, 58, 120);
-    g_notice_list = control("LISTBOX", "", WS_BORDER | LBS_NOTIFY | WS_VSCROLL, 24, 82, 430, 240, ID_NOTICE_LIST);
+    group("Notices", 16, 76, 772, 300);
+    g_notice_list = control("LISTBOX", "", WS_BORDER | LBS_NOTIFY | WS_VSCROLL, 28, 102, 430, 220, ID_NOTICE_LIST);
+    control("BUTTON", "Refresh Notices", BS_PUSHBUTTON, 28, 334, 140, 30, ID_REFRESH);
 
-    /* Title and description boxes on the right, used to add or edit a notice.
-       ES_MULTILINE allows several lines of text; ES_AUTOVSCROLL scrolls down while typing. */
-    label("Title", 480, 58, 100);
-    g_title = control("EDIT", "", WS_BORDER | ES_AUTOHSCROLL, 480, 82, 290, 28, ID_NOTICE_TITLE);
-    label("Description", 480, 120, 100);
+    /* ES_MULTILINE allows several lines of text; ES_AUTOVSCROLL scrolls down while typing. */
+    label("Title", 474, 100, 100);
+    g_title = control("EDIT", "", WS_BORDER | ES_AUTOHSCROLL, 474, 120, 302, 28, ID_NOTICE_TITLE);
+    label("Description", 474, 154, 100);
     g_desc =
-        control("EDIT", "", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL, 480, 144, 290, 100, ID_NOTICE_DESC);
+        control("EDIT", "", WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL, 474, 174, 302, 110, ID_NOTICE_DESC);
+    control("BUTTON", "Add Notice", BS_PUSHBUTTON, 474, 292, 92, 30, ID_ADD_NOTICE);
+    control("BUTTON", "Update Selected", BS_PUSHBUTTON, 574, 292, 120, 30, ID_UPDATE_NOTICE);
+    control("BUTTON", "Delete", BS_PUSHBUTTON, 702, 292, 74, 30, ID_DELETE_NOTICE);
 
-    control("BUTTON", "Add Notice", BS_PUSHBUTTON, 480, 265, 90, 30, ID_ADD_NOTICE);
-    control("BUTTON", "Update Selected", BS_PUSHBUTTON, 580, 265, 110, 30, ID_UPDATE_NOTICE);
-    control("BUTTON", "Delete", BS_PUSHBUTTON, 700, 265, 70, 30, ID_DELETE_NOTICE);
-    control("BUTTON", "Refresh Notices", BS_PUSHBUTTON, 24, 335, 140, 30, ID_REFRESH);
+    /* Created / updated dates of the selected notice (filled in by select_notice). */
+    g_notice_dates = control("STATIC", "", SS_LEFT, 180, 340, 596, 20, 0);
 
-    /* "Create student" form */
-    label("Create Student Account", 24, 400, 210);
-    label("Student email", 24, 430, 110);
-    g_student_email = control("EDIT", "", WS_BORDER | ES_AUTOHSCROLL, 24, 452, 250, 28, ID_STUDENT_EMAIL);
-    label("Temporary password", 294, 430, 135);
+    /* Section 2: create a student account, all on one row. */
+    group("Create Student Account", 16, 388, 772, 96);
+    label("Student email", 28, 412, 120);
+    g_student_email = control("EDIT", "", WS_BORDER | ES_AUTOHSCROLL, 28, 434, 240, 28, ID_STUDENT_EMAIL);
+    label("Temporary password", 280, 412, 160);
     g_student_password =
-        control("EDIT", "", WS_BORDER | ES_PASSWORD | ES_AUTOHSCROLL, 294, 452, 200, 28, ID_STUDENT_PASSWORD);
-    label("Confirm password", 24, 495, 125);
+        control("EDIT", "", WS_BORDER | ES_PASSWORD | ES_AUTOHSCROLL, 280, 434, 175, 28, ID_STUDENT_PASSWORD);
+    label("Confirm password", 467, 412, 160);
     g_student_confirm =
-        control("EDIT", "", WS_BORDER | ES_PASSWORD | ES_AUTOHSCROLL, 24, 518, 250, 28, ID_STUDENT_CONFIRM);
-    control("BUTTON", "Add Student", BS_PUSHBUTTON, 294, 516, 100, 30, ID_ADD_STUDENT);
+        control("EDIT", "", WS_BORDER | ES_PASSWORD | ES_AUTOHSCROLL, 467, 434, 175, 28, ID_STUDENT_CONFIRM);
+    control("BUTTON", "Add Student", BS_PUSHBUTTON, 654, 433, 122, 30, ID_ADD_STUDENT);
 
-    /* List of existing students */
-    label("Registered Students", 24, 565, 200);
-    g_student_list = control("LISTBOX", "", WS_BORDER | LBS_NOTIFY | WS_VSCROLL, 24, 588, 575, 80, ID_STUDENT_LIST);
-    control("BUTTON", "Delete Selected Student", BS_PUSHBUTTON, 615, 612, 155, 30, ID_DELETE_STUDENT);
+    /* Section 3: list of existing students. */
+    group("Registered Students", 16, 496, 772, 178);
+    g_student_list = control("LISTBOX", "", WS_BORDER | LBS_NOTIFY | WS_VSCROLL, 28, 522, 580, 140, ID_STUDENT_LIST);
+    control("BUTTON", "Delete Selected Student", BS_PUSHBUTTON, 620, 522, 156, 30, ID_DELETE_STUDENT);
 
     /* Fill both lists with data from the files. */
     populate_notices();
     populate_students();
 }
 
-/* Screen: student dashboard (profile on top, notice list and reader below). */
+/* Screen: student dashboard. Three framed sections: profile, notice list, notice details. */
 static void draw_student(void) {
     char profile[300];
     clear_ui();
 
-    /* Top bar */
-    label("Student Dashboard", 24, 18, 250);
-    control("BUTTON", "Change Password", BS_PUSHBUTTON, 540, 15, 130, 28, ID_CHANGE_PWD_BTN);
-    control("BUTTON", "Logout", BS_PUSHBUTTON, 680, 15, 90, 28, ID_LOGOUT);
+    /* Top bar: page title, buttons, and a line underneath. */
+    page_title("Student Dashboard", 24, 12, 320);
+    label("Read the latest notices from your college.", 24, 40, 400);
+    control("BUTTON", "Change Password", BS_PUSHBUTTON, 540, 18, 130, 28, ID_CHANGE_PWD_BTN);
+    control("BUTTON", "Logout", BS_PUSHBUTTON, 680, 18, 90, 28, ID_LOGOUT);
+    separator(16, 66, 772);
 
-    /* Profile line: build the text with snprintf, then show it in a label. */
-    label("My Profile", 24, 55, 200);
+    /* Section 1: profile line, built with snprintf. */
+    group("My Profile", 16, 76, 772, 58);
     snprintf(profile, sizeof(profile), "Student ID: %d     Email: %s     Role: %s", g_current.id, g_current.email,
              g_current.role);
-    label(profile, 24, 78, 746);
+    label(profile, 28, 102, 748);
 
-    /* Notice list (left) and the read-only details box (right). ES_READONLY = cannot be typed in. */
-    label("Available Notices", 24, 115, 180);
-    g_notice_list = control("LISTBOX", "", WS_BORDER | LBS_NOTIFY | WS_VSCROLL, 24, 139, 350, 450, ID_NOTICE_LIST);
-    label("Notice Details", 405, 115, 180);
+    /* Section 2: notice list on the left. */
+    group("Available Notices", 16, 146, 360, 516);
+    g_notice_list = control("LISTBOX", "", WS_BORDER | LBS_NOTIFY | WS_VSCROLL, 28, 172, 336, 440, ID_NOTICE_LIST);
+    control("BUTTON", "Refresh Notices", BS_PUSHBUTTON, 28, 620, 140, 30, ID_REFRESH);
+
+    /* Section 3: details on the right. The title is a separate label in the bold
+       title font (2 lines tall, so long titles wrap); the text box below is read-only.
+       ES_READONLY = cannot be typed in. */
+    group("Notice Details", 388, 146, 400, 516);
+    g_detail_title = control("STATIC", "No notice selected", SS_LEFT, 400, 172, 376, 52, 0);
+    SendMessageA(g_detail_title, WM_SETFONT, (WPARAM)g_font_title, TRUE);
     g_detail = control("EDIT", "Select a notice from the list to read it here.",
-                       WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | ES_READONLY, 405, 139, 365, 450,
+                       WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | ES_READONLY, 400, 228, 376, 422,
                        ID_NOTICE_DETAIL);
 
-    control("BUTTON", "Refresh Notices", BS_PUSHBUTTON, 24, 605, 140, 30, ID_REFRESH);
     populate_notices();
 }
 
@@ -563,6 +612,9 @@ static void update_notice_ui(void) {
 
     if (update_notice(id, title, desc)) {
         populate_notices();
+        /* Select the same row again so its new "Updated" date is shown. */
+        SendMessageA(g_notice_list, LB_SETCURSEL, sel, 0);
+        select_notice();
         show_info("Notice updated successfully.");
     } else
         show_error("Could not update the notice.");
@@ -746,6 +798,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0; /* 0 = "we handled this message" */
     }
 
+    /* WM_CTLCOLORSTATIC = a label, group box or read-only text box asks which colours
+       to draw with. We give it the normal white window colour, so labels don't show
+       grey boxes on the white background. w holds the control's drawing context (HDC). */
+    if (m == WM_CTLCOLORSTATIC) {
+        SetBkColor((HDC)w, GetSysColor(COLOR_WINDOW));
+        return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
+    }
+
     /* WM_DESTROY = the window is being closed. PostQuitMessage ends the message loop in WinMain. */
     if (m == WM_DESTROY) {
         PostQuitMessage(0);
@@ -787,6 +847,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
        arguments are left at their default values. */
     g_font = CreateFontA(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                          CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+    /* Same font, but bold (FW_BOLD), for section headings ... */
+    g_font_bold = CreateFontA(18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                              CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+    /* ... and bigger and bold (24 pixels) for page titles and the notice title. */
+    g_font_title = CreateFontA(24, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                               CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
 
     if (!initialize_storage())
         return 1;
@@ -819,6 +885,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         DispatchMessageA(&msg);
     }
 
-    DeleteObject(g_font); /* free the font before exiting */
+    DeleteObject(g_font); /* free the fonts before exiting */
+    DeleteObject(g_font_bold);
+    DeleteObject(g_font_title);
     return 0;
 }
