@@ -1,6 +1,6 @@
 /*
- * main.c
- * ------
+ * terminal.c
+ * ----------
  * Starting point of the TERMINAL (text menu) version of the notice board.
  * Every C program starts running at the function called main().
  *

@@ -1,6 +1,6 @@
 /*
- * gui_main.c
- * ----------
+ * gui.c
+ * -----
  * The WINDOW (graphical) version of the notice board, built with the Win32 API,
  * which is the C library Windows itself provides for making windows and buttons.
  *

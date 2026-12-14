@@ -17,7 +17,7 @@ A C11 command-line simulation of an online college notice board. It uses only CS
 From the project folder, compile with GCC:
 
 ```powershell
-gcc -std=c11 -Wall -Wextra -Wpedantic -o notice_board main.c utils/utils.c storage/storage.c users/users.c notices/notices.c auth/auth.c admin/admin.c student/student.c
+gcc -std=c11 -Wall -Wextra -Wpedantic -o notice_board terminal.c utils/utils.c storage/storage.c users/users.c notices/notices.c auth/auth.c admin/admin.c student/student.c
 ```
 
 Or run `make` when GNU Make is available. Then start the program:

@@ -180,7 +180,7 @@ void run_admin_dashboard(User *admin) {
                 change_own_password(admin); /* "admin" is already a pointer, so no & is needed */
                 break;
             case 6:
-                return; /* Logout: go back to the main menu in main.c */
+                return; /* Logout: go back to the main menu in terminal.c */
             default:
                 puts("Invalid selection.");
         }

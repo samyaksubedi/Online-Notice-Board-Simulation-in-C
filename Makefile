@@ -16,7 +16,7 @@ CC = gcc
 # C11 standard + show all useful warnings.
 CFLAGS = -std=c11 -Wall -Wextra -Wpedantic
 # Every .c file of the terminal version.
-SOURCES = main.c utils/utils.c storage/storage.c users/users.c notices/notices.c auth/auth.c admin/admin.c student/student.c
+SOURCES = terminal.c utils/utils.c storage/storage.c users/users.c notices/notices.c auth/auth.c admin/admin.c student/student.c
 # Names of the programs that get built.
 TARGET = notice_board
 GUI_TARGET = notice_board_gui
@@ -29,11 +29,11 @@ all: $(TARGET)
 
 gui: $(GUI_TARGET)
 
-# The GUI does not use the terminal menus (main.c, auth, admin, student).
+# The GUI does not use the terminal menus (terminal.c, auth, admin, student).
 # -mwindows makes it a window app, so no black console window opens.
 # $@ is a shortcut for "the target name" (here notice_board_gui).
-$(GUI_TARGET): gui_main.c utils/utils.c storage/storage.c users/users.c notices/notices.c
-	$(CC) $(CFLAGS) -mwindows -o $@ gui_main.c utils/utils.c storage/storage.c users/users.c notices/notices.c
+$(GUI_TARGET): gui.c utils/utils.c storage/storage.c users/users.c notices/notices.c
+	$(CC) $(CFLAGS) -mwindows -o $@ gui.c utils/utils.c storage/storage.c users/users.c notices/notices.c
 
 $(TARGET): $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES)
