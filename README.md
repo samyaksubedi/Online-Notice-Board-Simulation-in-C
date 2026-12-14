@@ -18,25 +18,65 @@ A C11 Windows desktop app that simulates an online college notice board. It is b
 - Passwords must be at least 6 characters.
 - CSV persistence in `data/users.csv` and `data/notices.csv`; quoted fields allow commas and double quotes in notice text.
 
-## Build
+## Build and run
 
-Requires GCC for Windows (MinGW-w64 / MSYS2). From the project folder:
+The app comes in two versions that share the same data files:
+
+- **GUI version** (`gui.c`): a normal Windows app with buttons, text boxes and lists.
+- **Terminal version** (`terminal.c`): a text-menu program in the console.
+
+You need GCC for Windows (MinGW-w64 / MSYS2). Run every command from the project folder.
+
+### GUI version
+
+Build:
 
 ```powershell
-gcc -std=c11 -Wall -Wextra -Wpedantic -mwindows -o notice_board.exe gui.c utils/utils.c storage/storage.c users/users.c notices/notices.c
+gcc gui.c utils/utils.c storage/storage.c users/users.c notices/notices.c -o gui.exe -mwindows
 ```
 
-`-mwindows` makes it a window app, so no console window opens. With GNU Make installed, `make gui` builds the same program as `notice_board_gui.exe`.
-
-## Run
-
-Double-click `notice_board.exe` or run:
+Run (or double-click `gui.exe`):
 
 ```powershell
-.\notice_board.exe
+.\gui.exe
 ```
 
-The app always uses the `data` folder next to the `.exe`, creating it and the CSV headers if they are missing.
+### Terminal version
+
+Build:
+
+```powershell
+gcc terminal.c utils/utils.c storage/storage.c users/users.c notices/notices.c auth/auth.c admin/admin.c student/student.c -o terminal.exe
+```
+
+Run:
+
+```powershell
+.\terminal.exe
+```
+
+### Why the commands are long
+
+**`gcc gui.c -o gui.exe` on its own does not work.** The code is split across several files: `gui.c` and `terminal.c` only hold the screens and menus, and they call functions written in other files (for example `load_notices()` lives in `notices/notices.c`). GCC only compiles the files you list, so every `.c` file the program uses must be in the command. The `#include "....h"` lines are not enough: a `.h` file only *announces* a function, the real code is in the matching `.c` file.
+
+If a file is missing, the build fails with `undefined reference to ...`, or with this GCC (MSYS2) just `collect2.exe: error: ld returned 5 exit status`.
+
+| Part of the command | Needed? | What it does |
+|---|---|---|
+| `gcc` | yes | the C compiler |
+| `gui.c` / `terminal.c` | yes | the file where the program starts (`WinMain()` / `main()`) |
+| `utils/ storage/ users/ notices/` `.c` files | yes, both versions | shared code: helpers, CSV files, user accounts, notices |
+| `auth/ admin/ student/` `.c` files | yes, terminal only | the terminal login and dashboard menus (the GUI draws its own screens) |
+| `-o gui.exe` | no | names the program; without it GCC calls it `a.exe` |
+| `-mwindows` | yes, GUI only | links the Windows drawing library the GUI uses, and stops a black console window from opening |
+
+Optional extra flags: `-std=c11 -Wall -Wextra -Wpedantic` make GCC use the C11 standard and warn about suspicious code. They don't change whether it builds, but they help catch mistakes, for example:
+
+```powershell
+gcc -std=c11 -Wall -Wextra -Wpedantic gui.c utils/utils.c storage/storage.c users/users.c notices/notices.c -o gui.exe -mwindows
+```
+
+Both versions always use the `data` folder next to the `.exe`, creating it and the CSV headers if they are missing. An account or notice created in one version shows up in the other.
 
 ## Demo data
 
@@ -59,7 +99,7 @@ The script is safe to run more than once: existing users and notices are skipped
 | Path | Purpose |
 |---|---|
 | `gui.c` | Window version: screens, buttons, and event handling |
-| `terminal.c` | Alternative text-menu version (see below) |
+| `terminal.c` | Terminal version: text menus in the console |
 | `storage/` | Creates the data folder and CSV files, reads and writes CSV fields |
 | `users/` | Load, save, find, add, and delete user accounts |
 | `notices/` | Load, save, add, update, and delete notices |
@@ -71,14 +111,6 @@ The script is safe to run more than once: existing users and notices are skipped
 ## Storage
 
 `users.csv` stores `id,email,password,role,first_login`. `notices.csv` stores `id,title,description,created_at,updated_at`. Updates and deletions write a temporary CSV first and only replace the original after a successful write.
-
-## Terminal version
-
-The same app also exists as a text-menu program sharing the same data files:
-
-```powershell
-gcc -std=c11 -Wall -Wextra -Wpedantic -o notice_board_cli.exe terminal.c utils/utils.c storage/storage.c users/users.c notices/notices.c auth/auth.c admin/admin.c student/student.c
-```
 
 ## Known limitations
 
