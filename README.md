@@ -76,6 +76,25 @@ Optional extra flags: `-std=c11 -Wall -Wextra -Wpedantic` make GCC use the C11 s
 gcc -std=c11 -Wall -Wextra -Wpedantic gui.c utils/utils.c storage/storage.c users/users.c notices/notices.c -o gui.exe -mwindows
 ```
 
+### The rule: one starting file + every file it needs
+
+Each `.exe` is built from:
+
+1. **Exactly one starting file**, the one with `main()` or `WinMain()`.
+2. **Every `.c` file whose functions it uses, directly or through other files.** For example, `terminal.c` calls `admin/admin.c`, and `admin/admin.c` in turn calls `notices/notices.c`, so both must be in the command.
+
+```
+gui.exe       = gui.c      + utils, storage, users, notices
+terminal.exe  = terminal.c + utils, storage, users, notices + auth, admin, student
+```
+
+The shared folders go into both programs. `auth`, `admin` and `student` go only into the terminal version, because only `terminal.c` uses them.
+
+**Why not just compile every `.c` file in the folder?**
+
+- **Adding unused files to the GUI build works, but does nothing.** `gui.c` never calls `auth`, `admin` or `student`, so adding them only makes `gui.exe` bigger with code that never runs.
+- **Compiling everything together (`gcc *.c */*.c`) breaks it.** That includes both starting files: `terminal.c` with `main()` and `gui.c` with `WinMain()`. A program can only start in one place, and with GCC on Windows `main()` wins, so the GUI never appears. You get the text menu instead. With `-mwindows` it is worse: there is no console either, so the program runs invisibly, waiting for input you can't see.
+
 Both versions always use the `data` folder next to the `.exe`, creating it and the CSV headers if they are missing. An account or notice created in one version shows up in the other.
 
 ## Demo data
